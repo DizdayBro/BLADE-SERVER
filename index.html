@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Blade Server Horror</title>
+    <style>
+        body { background-color: #1a1a1a; color: white; font-family: 'Courier New', monospace; margin: 0; overflow: hidden; }
+        
+        .screen { display: none; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; flex-direction: column; justify-content: center; align-items: center; background-size: contain; background-repeat: no-repeat; background-position: center; z-index: 1; }
+        .active { display: flex; z-index: 10; }
+
+        /* Стили главного меню */
+        #screen-menu { background-color: #2b2b2b; background-image: url('images/blade_logo.png'); background-size: 40% auto; background-position: 5% 50%; background-repeat: no-repeat; }
+        .menu-title { position: absolute; left: 5%; top: 50%; transform: translateY(-50%); font-size: 40px; color: red; text-shadow: 2px 2px 0 #000; display: none; /* Скрыт, так как логотип уже на фоне */ }
+        .top-right-menu { position: absolute; top: 30px; right: 30px; display: flex; gap: 15px; align-items: center; }
+        .find-server-btn { background-color: transparent; border: 2px solid #b8383b; color: white; padding: 10px 20px; font-size: 18px; cursor: pointer; font-family: 'Courier New', monospace; }
+        .find-server-btn:hover { background-color: #b8383b; }
+        .exit-btn { background-color: transparent; border: 2px solid #555; color: #aaa; padding: 10px 15px; font-size: 18px; cursor: pointer; }
+        .exit-btn:hover { border-color: #b8383b; color: #b8383b; }
+
+        /* Стили выбора режима */
+        .mode-btn { background-color: #444; color: white; border: 2px solid #888; padding: 15px 30px; font-size: 20px; cursor: pointer; margin: 10px; }
+        .mode-btn:hover { background-color: #666; }
+
+        /* Стили загрузки */
+        .loading-box { border: 2px solid #888; padding: 20px; background-color: #111; width: 300px; text-align: center; }
+        .progress-bar { width: 100%; height: 20px; background-color: #333; border: 1px solid #555; margin-top: 10px; }
+        .progress-fill { height: 100%; background-color: #b8383b; width: 0%; transition: width 0.1s; }
+
+        /* Общие кнопки для игры */
+        button { font-family: 'Courier New', monospace; }
+        .run-btn { background-color: #b8383b; color: white; border: 3px solid #5c191b; padding: 15px 40px; font-size: 24px; font-weight: bold; cursor: pointer; text-transform: uppercase; box-shadow: 0 5px 0 #5c191b; margin-top: 20px; z-index: 20; position: relative; }
+        .run-btn:hover { background-color: #d44144; }
+
+        .chat-box { position: absolute; bottom: 20px; left: 20px; width: 600px; background-color: rgba(0, 0, 0, 0.8); border: 1px solid #444; padding: 15px; font-size: 18px; text-align: left; height: 250px; overflow-y: hidden; display: flex; flex-direction: column; justify-content: flex-end; z-index: 15;}
+        .chat-message { margin-bottom: 5px; color: #ccc; }
+        .chat-name { color: #ff4d4d; font-weight: bold; }
+        .chat-player { color: #6bc9ff; font-weight: bold; }
+
+        @keyframes shake { 0% { transform: translate(2px, 1px) rotate(0deg); } 10% { transform: translate(-1px, -2px) rotate(-1deg); } 20% { transform: translate(-3px, 0px) rotate(1deg); } 30% { transform: translate(3px, 2px) rotate(0deg); } 40% { transform: translate(1px, -1px) rotate(1deg); } 50% { transform: translate(-1px, 2px) rotate(-1deg); } 60% { transform: translate(-3px, 1px) rotate(0deg); } 70% { transform: translate(3px, 1px) rotate(-1deg); } 80% { transform: translate(-1px, -1px) rotate(1deg); } 90% { transform: translate(1px, 2px) rotate(0deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); } }
+        .screamer { animation: shake 0.1s; animation-iteration-count: infinite; }
+
+        .character-img { max-height: 60vh; max-width: 90vw; object-fit: contain; margin-bottom: 20px; }
+
+.death-text { color: red; font-size: 30px; text-align: center; max-width: 80%; line-height: 1.5; text-shadow: 0 0 10px red; }
+    </style>
+</head>
+<body>
+
+    <!-- SCREEN 1: MAIN MENU -->
+    <div id="screen-menu" class="screen active">
+        <div class="menu-title">BLADE SERVER</div>
+        <div class="top-right-menu">
+            <button class="find-server-btn" onclick="goToScreen('screen-mode-select')">Find Server</button>
+            <button class="exit-btn" onclick="goToScreen('screen-exit')">⏻</button>
+        </div>
+    </div>
+
+    <!-- SCREEN 1.5: MODE SELECT -->
+    <div id="screen-mode-select" class="screen" style="background-color: #1a1a1a;">
+        <h2>Select Game Mode</h2>
+        <button class="mode-btn" onclick="startSearch()">Casual</button>
+        <button class="mode-btn" onclick="startSearch()">Competitive</button>
+        <button class="mode-btn" onclick="startSearch()">MvM</button>
+    </div>
+
+    <!-- SCREEN 1.8: LOADING / SEARCHING -->
+    <div id="screen-loading" class="screen" style="background-color: #111;">
+        <div class="loading-box">
+            <h3 id="loading-text">Searching for server...</h3>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <p id="progress-text">0%</p>
+        </div>
+    </div>
+
+    <!-- SCREEN 2: SERVER LIST (ИСПОЛЬЗУЕТСЯ КАК ПЕРЕХОД ПОСЛЕ ЗАГРУЗКИ, НО МОЖНО ОСТАВИТЬ КАК ЕСТЬ) -->
+    <div id="screen-server-list" class="screen" style="background-color: #111;">
+        <h2>Server List</h2>
+        <div style="border: 2px solid #555; padding: 20px; margin: 20px; cursor: pointer;" onclick="startGame()">
+            <p style="color: #00ff00; font-size: 24px;">Blade Server | 6/24</p>
+            <p style="color: gray;">cp_2fort</p>
+        </div>
+    </div>
+
+    <!-- SCREEN 3: ENGINEER (FIRST ENCOUNTER) -->
+    <div id="screen-engi" class="screen" style="background-color: #222;">
+        <img id="engi-img" src="images/engi_normal.png" class="character-img">
+        <div id="chat-engi" class="chat-box"></div>
+        <button id="btn-run" class="run-btn" style="display: none;" onclick="runFromEngi()">RUN!</button>
+    </div>
+
+    <!-- SCREEN 4: HEAVY (SECOND ENCOUNTER) -->
+    <div id="screen-heavy" class="screen" style="background-color: #222;">
+        <img id="heavy-img" src="images/heavy_normal.png" class="character-img">
+        <div id="chat-heavy" class="chat-box"></div>
+        <button id="btn-final" class="run-btn" style="display: none;" onclick="triggerEnd()">...</button>
+    </div>
+
+    <!-- SCREEN 5: FINALE (VIDEO) -->
+    <div id="screen-end" class="screen" style="background-color: black;">
+        <video id="end-video" style="max-width: 100vw; max-height: 100vh; display: none;" autoplay muted loop playsinline>
+            <source src="images/end_video.mp4" type="video/mp4">
+            Your browser does not support video.
+        </video>
+    </div>
+
+    <!-- SCREEN 6: DEATH (FAILED TO RUN) -->
+    <div id="screen-death" class="screen" style="background-color: black;">
+        <div class="death-text">
+            <p style="font-size: 20px; color: #aaa;">You didn't make it...</p>
+            <p>A week later, your body was found next to your computer.</p>
+            <p>The doctors said you were in a coma.</p>
+            <p style="color: darkred; font-weight: bold; font-size: 40px; margin-top: 30px;">
+                But they don't know the truth.<br>
+                You are still there.<br>
+                You feel ALL the pain.
+            </p>
+            <p style="font-size: 60px; color: red; font-weight: bold; text-shadow: 0 0 20px red; margin-top: 20px;">
+                TOO LATE!!!!!!!!
+            </p>
+        </div>
+    </div>
+
+    <!-- SCREEN 7: EXIT (BLACK SCREEN) -->
+    <div id="screen-exit" class="screen" style="background-color: black;"></div>
+
+    <script>
+        let deathTimer;
+        let searchTimer;
+        let loadInterval;
+
+function goToScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function addMsg(boxId, name, text, isPlayer = false) {
+            const box = document.getElementById(boxId);
+            const div = document.createElement('div');
+            div.className = 'chat-message';
+            const nameClass = isPlayer ? 'chat-player' : 'chat-name';
+            div.innerHTML = `<span class="${nameClass}">${name}:</span> ${text}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // --- ПОИСК СЕРВЕРА И ЗАГРУЗКА ---
+        function startSearch() {
+            goToScreen('screen-loading');
+            document.getElementById('loading-text').innerText = 'Searching for server...';
+            document.getElementById('progress-fill').style.width = '0%';
+            document.getElementById('progress-text').innerText = '0%';
+
+            // Через 2 секунды "находим" сервер
+            setTimeout(() => {
+                document.getElementById('loading-text').innerText = 'Joining Blade Server (6/24)...';
+                startLoadingBar();
+            }, 2000);
+        }
+
+        function startLoadingBar() {
+            let progress = 0;
+            loadInterval = setInterval(() => {
+                progress += Math.floor(Math.random() * 10) + 1;
+                if (progress >= 100) {
+                    progress = 100;
+                    clearInterval(loadInterval);
+                    setTimeout(() => {
+                        startGame(); // Запускаем игру после загрузки
+                    }, 500);
+                }
+                document.getElementById('progress-fill').style.width = progress + '%';
+                document.getElementById('progress-text').innerText = progress + '%';
+            }, 150);
+        }
+
+        // --- СЦЕНАРИЙ 1: ИНЖЕНЕР ---
+        function startGame() {
+            goToScreen('screen-engi');
+            const chat = 'chat-engi';
+            const img = document.getElementById('engi-img');
+            const btn = document.getElementById('btn-run');
+
+            setTimeout(() => addMsg(chat, 'Engineer', 'GET OUT OF HERE NOW!'), 1000);
+            setTimeout(() => addMsg(chat, 'Player', 'what the hell?', true), 3000);
+            setTimeout(() => {
+                addMsg(chat, 'Engineer', "IT'S TOO LATE.");
+                img.src = 'images/engi_scary.png';
+                img.classList.add('screamer');
+                
+                btn.style.display = 'block';
+                deathTimer = setTimeout(() => {
+                    goToScreen('screen-death');
+                }, 3000);
+
+            }, 5000);
+        }
+
+        function runFromEngi() {
+            clearTimeout(deathTimer);
+            goToScreen('screen-heavy');
+            startHeavyScene();
+        }
+
+        // --- СЦЕНАРИЙ 2: ХЭВИ ---
+        function startHeavyScene() {
+            const chat = 'chat-heavy';
+            const img = document.getElementById('heavy-img');
+            const btn = document.getElementById('btn-final');
+
+            setTimeout(() => addMsg(chat, 'Player', 'WHAT THE HELL JUST HAPPENED!?', true), 1000);
+            setTimeout(() => addMsg(chat, 'Heavy', 'It was me.'), 3000);
+            setTimeout(() => {
+                img.src = 'images/heavy_scary.png';
+                img.classList.add('screamer');
+                btn.style.display = 'block';
+            }, 5000);
+        }
+
+        // --- СЦЕНАРИЙ 3: ФИНАЛ ---
+        function triggerEnd() {
+            goToScreen('screen-end');
+            setTimeout(() => {
+                const video = document.getElementById('end-video');
+                video.style.display = 'block';
+                video.play();
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
